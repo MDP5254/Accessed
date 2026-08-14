@@ -1,0 +1,190 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                  String       @id @default(uuid())
+  employeeNumber      String       @unique
+  fullName            String
+  email               String       @unique
+  phone               String?
+  username            String       @unique
+  passwordHash        String
+  role                String       // SUPER_ADMIN, ADMIN_MANAGER, PREPARER, REVIEWER, AUDITOR
+  jobTitle            String?
+  department          String?
+  reportingManagerId  String?
+  reportingManager    User?        @relation("ManagerToEmployee", fields: [reportingManagerId], references: [id])
+  employees           User[]       @relation("ManagerToEmployee")
+  dateOfJoining       DateTime?
+  status              String       @default("ACTIVE") // ACTIVE, INACTIVE
+  createdAt           DateTime     @default(now())
+  lastLogin           DateTime?
+
+  // Relations
+  tasksAssignedBy     Task[]       @relation("AssignedBy")
+  tasksPrepared       Task[]       @relation("AssignedToPreparer")
+  tasksReviewed       Task[]       @relation("AssignedReviewer")
+  tasksAudited        Task[]       @relation("AssignedAuditor")
+  openPointsRaised    OpenPoint[]  @relation("RaisedBy")
+  openPointsAssigned  OpenPoint[]  @relation("AssignedTo")
+  followUps           FollowUp[]
+  auditLogs           AuditLog[]
+  attachments         Attachment[]
+}
+
+model Client {
+  id               String   @id @default(uuid())
+  clientNumber     String   @unique
+  clientName       String
+  clientType       String   // Corporate, Individual, LLC, Partnership
+  contactPerson    String?
+  email            String?
+  phone            String?
+  country          String?
+  state            String?
+  status           String   @default("ACTIVE")
+  assignedManagerId String?
+  notes            String?
+
+  tasks            Task[]
+}
+
+model FinancialYear {
+  id        String   @id @default(uuid())
+  fyCode    String   @unique // e.g., FY 2024, FY 2025
+  startDate DateTime
+  endDate   DateTime
+  isActive  Boolean  @default(true)
+
+  tasks     Task[]
+}
+
+model ProjectType {
+  id                  String  @id @default(uuid())
+  workTypeName        String  // e.g., 1040, 1120S, 1065, Bookkeeping
+  category            String?
+  department          String?
+  defaultBudgetHours  Float   @default(0)
+  isActive            Boolean @default(true)
+
+  tasks               Task[]
+}
+
+model Task {
+  id                      String   @id @default(uuid())
+  taskCode                String   @unique // e.g., TSK-2025-001
+  clientId                String
+  financialYearId         String
+  projectTypeId           String
+  description             String?
+  priority                String   @default("MEDIUM") // LOW, MEDIUM, HIGH, URGENT
+  statusId                String
+  assignedById            String?
+  assignedToPreparerId    String?
+  assignedReviewerId      String?
+  assignedAuditorId       String?
+  assignedDate            DateTime?
+  expectedCompletionDate  DateTime?
+  workStartDate           DateTime?
+  actualCompletionDate    DateTime?
+  budgetedHours           Float    @default(0)
+  actualHours             Float    @default(0)
+  chargedHours            Float    @default(0)
+  remarks                 String?
+
+  client                  Client        @relation(fields: [clientId], references: [id])
+  financialYear           FinancialYear @relation(fields: [financialYearId], references: [id])
+  projectType             ProjectType   @relation(fields: [projectTypeId], references: [id])
+  statusMaster            TaskStatus    @relation(fields: [statusId], references: [id])
+  
+  assignedBy              User?         @relation("AssignedBy", fields: [assignedById], references: [id])
+  assignedToPreparer      User?         @relation("AssignedToPreparer", fields: [assignedToPreparerId], references: [id])
+  assignedReviewer        User?         @relation("AssignedReviewer", fields: [assignedReviewerId], references: [id])
+  assignedAuditor         User?         @relation("AssignedAuditor", fields: [assignedAuditorId], references: [id])
+
+  openPoints              OpenPoint[]
+  followUps               FollowUp[]
+  auditLogs               AuditLog[]
+  attachments             Attachment[]
+}
+
+model TaskStatus {
+  id          String   @id @default(uuid())
+  code        String   @unique // NEW, ASSIGNED, ACCEPTED, IN_PROGRESS, etc
+  name        String
+  description String?
+  
+  tasks       Task[]
+}
+
+model OpenPoint {
+  id              String    @id @default(uuid())
+  taskId          String
+  raisedById      String
+  assignedToId    String?
+  dateRaised      DateTime  @default(now())
+  description     String
+  priority        String    @default("MEDIUM")
+  dueDate         DateTime?
+  responseText    String?
+  responseDate    DateTime?
+  reviewerComment String?
+  resolutionDate  DateTime?
+  status          String    @default("OPEN") // OPEN, RESP_PENDING, UNDER_REVIEW, RESOLVED, REOPENED
+
+  task            Task      @relation(fields: [taskId], references: [id])
+  raisedBy        User      @relation("RaisedBy", fields: [raisedById], references: [id])
+  assignedTo      User?     @relation("AssignedTo", fields: [assignedToId], references: [id])
+}
+
+model FollowUp {
+  id                  String    @id @default(uuid())
+  taskId              String
+  followupDate        DateTime  @default(now())
+  followupType        String
+  responsibleUserId   String
+  remarks             String?
+  nextFollowupDate    DateTime?
+  status              String    @default("PENDING")
+
+  task                Task      @relation(fields: [taskId], references: [id])
+  responsibleUser     User      @relation(fields: [responsibleUserId], references: [id])
+}
+
+model AuditLog {
+  id            String   @id @default(uuid())
+  taskId        String?
+  userId        String?
+  action        String
+  fieldChanged  String?
+  oldValue      String?
+  newValue      String?
+  commentText   String?
+  timestamp     DateTime @default(now())
+
+  task          Task?    @relation(fields: [taskId], references: [id])
+  user          User?    @relation(fields: [userId], references: [id])
+}
+
+model Attachment {
+  id            String   @id @default(uuid())
+  taskId        String
+  uploadedById  String
+  fileName      String
+  filePath      String
+  fileType      String?
+  fileSize      Int?
+  uploadedAt    DateTime @default(now())
+
+  task          Task     @relation(fields: [taskId], references: [id])
+  uploadedBy    User     @relation(fields: [uploadedById], references: [id])
+}
